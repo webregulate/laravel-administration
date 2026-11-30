@@ -28,6 +28,7 @@ use WebRegulate\LaravelAdministration\Enums\PageType;
 use WebRegulate\LaravelAdministration\Enums\ManageableModelPermissions;
 use WebRegulate\LaravelAdministration\Classes\NavigationItems\NavigationItem;
 use WebRegulate\LaravelAdministration\Classes\ConfiguredModeBasedHandlers\WysiwygHandler;
+use WebRegulate\LaravelAdministration\Contracts\WRLAAddon;
 
 class WRLAHelper
 {
@@ -502,15 +503,27 @@ class WRLAHelper
     }
 
     /**
-     * Load navigation items into NavigationItem::$navigationItems array.
+     * @return iterable<WRLAAddon>
+     */
+    public static function getAddons(): iterable
+    {
+        return app()->tagged(WRLAAddon::class);
+    }
+
+    /**
+     * Load application and add-on navigation items for the current admin.
      */
     public static function loadNavigationItems(): void
     {
-        // Handle WRLASettings
-        if (class_exists(\App\WRLA\WRLASettings::class)) {
-            // Set navigation items (if App\WRLA\WRLASettings exists)
-            NavigationItem::$navigationItems = \App\WRLA\WRLASettings::buildNavigation() ?? [];
+        $navigationItems = class_exists(\App\WRLA\WRLASettings::class)
+            ? \App\WRLA\WRLASettings::buildNavigation() ?? []
+            : [];
+
+        foreach (static::getAddons() as $addon) {
+            $navigationItems = array_merge($navigationItems, $addon->navigationItems());
         }
+
+        NavigationItem::$navigationItems = $navigationItems;
     }
 
     /**
@@ -653,18 +666,39 @@ class WRLAHelper
     }
 
     /**
-     * Find all classes that extend ManageableModel and register them within ManageableModel::$manageableModels.
+     * Register manageable models from the application and installed add-ons.
      */
     public static function registerManageableModels(): void
     {
-        // If app_path('WRLA') does not exist, return
-        if (! File::isDirectory(app_path('WRLA'))) {
-            return;
+        $manageableModels = static::discoverManageableModels();
+
+        foreach (static::getAddons() as $addon) {
+            foreach ($addon->manageableModels() as $manageableModelClass) {
+                if (! is_subclass_of($manageableModelClass, ManageableModel::class)) {
+                    throw new \InvalidArgumentException($addon::class." registered {$manageableModelClass}, which must extend ".ManageableModel::class.'.');
+                }
+
+                $manageableModels[] = $manageableModelClass;
+            }
         }
 
-        // Rather than looking at the declared classes, we now look at the files within the app_path('WRLA') directory (recursively)
-        $manageableModels = [];
+        foreach (array_unique($manageableModels) as $manageableModelClass) {
+            $manageableModelClass::register();
+        }
+    }
+
+    /**
+     * @return list<class-string<ManageableModel>>
+     */
+    protected static function discoverManageableModels(): array
+    {
         $directory = app_path('WRLA');
+
+        if (! File::isDirectory($directory)) {
+            return [];
+        }
+
+        $manageableModels = [];
         $files = new \RecursiveIteratorIterator(new \RecursiveDirectoryIterator($directory));
 
         foreach ($files as $file) {
@@ -677,17 +711,12 @@ class WRLAHelper
             $namespaceAndClass = 'App\\WRLA\\'.str($file->getPathname())->after(app_path('WRLA'))->replace('/', '\\')->replace('.php', '')->ltrim('\\');
 
             // If is subclass of ManageableModel then add to manageableModels
-            if (is_subclass_of($namespaceAndClass, \WebRegulate\LaravelAdministration\Classes\ManageableModel::class)) {
+            if (is_subclass_of($namespaceAndClass, ManageableModel::class)) {
                 $manageableModels[] = $namespaceAndClass;
             }
         }
 
-        // Loop through each class and register it
-        foreach ($manageableModels as $manageableModelClass) {
-            $manageableModelClass::register();
-        }
-
-        // dd(self::$globalManageableModelData);
+        return $manageableModels;
     }
 
     /**

@@ -278,6 +278,17 @@ class WRLAServiceProvider extends ServiceProvider
                         Route::get('dashboard', Dashboard::class)->name('dashboard');
                     });
             }
+
+            if (! $this->app->routesAreCached()) {
+                Route::prefix(config('wrla.base_url', 'wr-admin'))
+                    ->name('wrla.')
+                    ->middleware('wrla_is_admin')
+                    ->group(function (): void {
+                        foreach (WRLAHelper::getAddons() as $addon) {
+                            $addon->registerAdminRoutes();
+                        }
+                    });
+            }
         });
 
         // Find all classes that extend ManageableModel and register them

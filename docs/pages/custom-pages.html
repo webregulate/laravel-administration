@@ -124,6 +124,30 @@ public static function buildRoutes(): void
     </p>
 </div>
 
+<div class="docs-section">
+    <h2 class="docs-heading">Composer add-ons</h2>
+    <p class="docs-body">
+        A Composer package can contribute admin routes, navigation, and manageable models without editing
+        the host application's <code class="docs-inline-code">WRLASettings</code> or copying classes into
+        <code class="docs-inline-code">app/WRLA</code>. Implement
+        <code class="docs-inline-code">WebRegulate\LaravelAdministration\Contracts\WRLAAddon</code>
+        and tag the implementation in your package service provider's <code class="docs-inline-code">register()</code> method:
+    </p>
+    <div class="docs-code-block mb-4">
+        <pre><code>use WebRegulate\LaravelAdministration\Contracts\WRLAAddon;
+
+public function register(): void
+{
+    $this-&gt;app-&gt;tag(MyAddon::class, WRLAAddon::class);
+}</code></pre>
+    </div>
+    <ul class="list-disc list-inside text-gray-600 mb-4 space-y-1 text-sm">
+        <li><code class="docs-inline-code">manageableModels()</code> returns manageable model class names. Use unique URL aliases, such as <code class="docs-inline-code">my-addon-products</code>.</li>
+        <li><code class="docs-inline-code">registerAdminRoutes()</code> runs inside WRLA's configured admin URL prefix, with <code class="docs-inline-code">web</code> and <code class="docs-inline-code">wrla_is_admin</code> middleware. WRLA adds the <code class="docs-inline-code">wrla.</code> name prefix, so use a name like <code class="docs-inline-code">my-addon.settings</code>. Rebuild the route cache after adding or removing an add-on.</li>
+        <li><code class="docs-inline-code">navigationItems()</code> appends items to the host's admin navigation. If you place a manageable model here, set its <code class="docs-inline-code">hideFromNavigation</code> static option in <code class="docs-inline-code">mainSetup()</code> to keep the default model list from showing it twice.</li>
+    </ul>
+</div>
+
 <!-- ── Page titles ─────────────────────────────────────────── -->
 <div class="docs-section">
     <h2 class="docs-heading"><i class="fa-solid fa-heading mr-3 text-primary-500"></i>Page titles</h2>
