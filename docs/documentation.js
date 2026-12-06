@@ -68,6 +68,12 @@ class DocumentationApp {
                 ]
             },
             {
+                title: 'Add-ons',
+                items: [
+                    { title: 'WRLA Commerce', url: 'addons/commerce.html' }
+                ]
+            },
+            {
                 title: 'Versions',
                 items: [
                     { title: 'Version History', url: 'versions/versions.html' },

@@ -146,6 +146,10 @@ public function register(): void
         <li><code class="docs-inline-code">registerAdminRoutes()</code> runs inside WRLA's configured admin URL prefix, with <code class="docs-inline-code">web</code> and <code class="docs-inline-code">wrla_is_admin</code> middleware. WRLA adds the <code class="docs-inline-code">wrla.</code> name prefix, so use a name like <code class="docs-inline-code">my-addon.settings</code>. Rebuild the route cache after adding or removing an add-on.</li>
         <li><code class="docs-inline-code">navigationItems()</code> appends items to the host's admin navigation. If you place a manageable model here, set its <code class="docs-inline-code">hideFromNavigation</code> static option in <code class="docs-inline-code">mainSetup()</code> to keep the default model list from showing it twice.</li>
     </ul>
+    <p class="docs-body">
+        <a href="addons/commerce.html" class="docs-link">WRLA Commerce</a> uses all three hooks to register
+        product and order screens, a protected invoice route, and a Commerce section in the sidebar.
+    </p>
 </div>
 
 <!-- ── Page titles ─────────────────────────────────────────── -->

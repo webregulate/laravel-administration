@@ -1,0 +1,186 @@
+<h1 class="docs-title">WRLA Commerce</h1>
+<p class="docs-lead">
+    WRLA Commerce (<code class="docs-inline-code">webregulate/wrla-commerce</code>) is a separate Composer
+    add-on for managing products and orders in WRLA. It includes a small test storefront, hosted Stripe
+    Checkout, payment status tracking, and downloadable test invoice PDFs.
+</p>
+
+<div class="docs-callout docs-callout-warning">
+    <div class="docs-callout-body">
+        <strong>Development preview:</strong> the current pilot sells one item per checkout in GBP,
+        using Stripe test-mode card payments only. It does not take real payments, manage stock or delivery,
+        issue refunds, or produce VAT invoices. PayPal and Square are planned for the first release, not
+        available today. The package is not bundled with WRLA or currently available from a public Composer repository.
+    </div>
+</div>
+
+<div class="docs-section">
+    <h2 class="docs-heading">Install the add-on</h2>
+    <p class="docs-body">
+        Start with a configured WRLA installation and an administrator account. Commerce requires PHP 8.3 or
+        later with <code class="docs-inline-code">intl</code>, plus Laravel 12 or 13 (use the PHP version
+        required by your Laravel version). Composer installs the Stripe PHP SDK and Dompdf.
+        Commerce requires WRLA <code class="docs-inline-code">^0.10.8</code>. Until a compatible WRLA
+        release is tagged, use the <code class="docs-inline-code">development</code> checkout that
+        contains <code class="docs-inline-code">WRLAAddon</code>; WRLA 0.10.7 does not have these hooks.
+    </p>
+    <p class="docs-body">
+        For local development, obtain the Commerce source separately and add Composer
+        <code class="docs-inline-code">path</code> repositories to the <strong>host application</strong>.
+        This example assumes the application is next to a <code class="docs-inline-code">webregulate-packages</code>
+        folder. To keep deployment files portable, copy your Composer manifest and lock to
+        <code class="docs-inline-code">composer.local.json</code> and <code class="docs-inline-code">composer.local.lock</code>
+        and ignore both copies in Git. Adjust the relative paths and merge these entries into the local manifest:
+    </p>
+    <div class="docs-code-block">
+        <pre><code>{
+    "repositories": [
+        {
+            "type": "path",
+            "url": "../webregulate-packages/laravel-administration",
+            "options": {
+                "symlink": true,
+                "versions": { "webregulate/laravel-administration": "0.10.x-dev" }
+            }
+        },
+        {
+            "type": "path",
+            "url": "../webregulate-packages/wrla-commerce",
+            "options": {
+                "symlink": true,
+                "versions": { "webregulate/wrla-commerce": "0.1.x-dev" }
+            }
+        }
+    ],
+    "require": {
+        "webregulate/laravel-administration": "^0.10@dev",
+        "webregulate/wrla-commerce": "^0.1@dev"
+    }
+}</code></pre>
+    </div>
+    <p class="docs-body">
+        From the host application root in PowerShell:
+    </p>
+    <div class="docs-code-block">
+        <pre><code>$env:COMPOSER = 'composer.local.json'
+composer update webregulate/laravel-administration webregulate/wrla-commerce
+php artisan migrate</code></pre>
+    </div>
+    <p class="docs-body">
+        Run migrations against the intended development database. Laravel discovers the provider automatically,
+        so there is no Commerce install command or need to edit <code class="docs-inline-code">WRLASettings</code>.
+        If the admin invoice route is missing after installing, clear the route cache and rebuild it if your
+        environment uses cached routes. A plain Composer install using the deployment lock replaces the local
+        packages with the versions in that lock.
+    </p>
+</div>
+
+<div class="docs-section">
+    <h2 class="docs-heading">Set up and try a test purchase</h2>
+    <p class="docs-body">
+        Add the following to the host application's local environment. Fill in the seller details that
+        should appear on the test invoice, and keep the credentials out of source control.
+    </p>
+    <div class="docs-code-block">
+        <pre><code>WRLA_COMMERCE_TEST_CHECKOUT=true
+WRLA_COMMERCE_SELLER_NAME="Example Shop"
+WRLA_COMMERCE_SELLER_ADDRESS="1 Example Road, Example Town"
+WRLA_COMMERCE_STRIPE_KEY=
+WRLA_COMMERCE_STRIPE_WEBHOOK_SECRET=</code></pre>
+    </div>
+    <p class="docs-body">
+        Set a Stripe test secret key (<code class="docs-inline-code">sk_test_</code> or a checkout-capable
+        <code class="docs-inline-code">rk_test_</code> key). For a local site, sign in to the Stripe CLI,
+        replace the example host below, and keep the listener running while you test:
+    </p>
+    <div class="docs-code-block">
+        <pre><code>stripe listen --events checkout.session.completed,checkout.session.expired --forward-to https://your-app.test/wrla-commerce/webhooks/stripe</code></pre>
+    </div>
+    <p class="docs-body">
+        Use the <code class="docs-inline-code">whsec_</code> signing secret printed by that listener. For a
+        reachable test site, register <code class="docs-inline-code">POST /wrla-commerce/webhooks/stripe</code>
+        for the same two events in Stripe's test dashboard and use that endpoint's signing secret instead.
+        Refresh cached Laravel configuration if your app uses it.
+    </p>
+    <p class="docs-body">
+        In WRLA, open <strong>Commerce &gt; Products</strong>, create a product, and set it to
+        <strong>Active</strong>. Enter the price in pounds, for example <code class="docs-inline-code">13.50</code>.
+        Commerce stores it as <code class="docs-inline-code">1350</code> pence. Draft products are not listed.
+        Open <code class="docs-inline-code">/wrla-commerce</code>,
+        choose the product, and complete Stripe Checkout using Stripe's test card details.
+    </p>
+    <p class="docs-body">
+        Open <strong>Commerce &gt; Orders</strong> and use the paid order's <strong>Invoice PDF</strong> action.
+        The customer can also download the invoice from the signed order page once payment is confirmed.
+    </p>
+    <p class="docs-body">
+        Use WRLA's standard search field on either screen. Products can be found by name or description;
+        orders can be found by reference, product name, payment provider, or status. Orders are read-only
+        in WRLA; payment events update their status.
+    </p>
+    <p class="docs-body">
+        The browser return is not proof of payment: the order can show Pending until Commerce receives the
+        signed webhook. Check test webhook delivery and signing configuration if it stays Pending. An expired
+        session is marked Expired and does not issue an invoice. Retried webhooks do not create duplicate invoices.
+        The storefront is disabled by default; switching it off stops new test checkouts but does not prevent
+        Stripe from settling existing test orders through the webhook.
+    </p>
+</div>
+
+<div class="docs-section">
+    <h2 class="docs-heading">Integrate with your application</h2>
+    <p class="docs-body">
+        The simplest integration is a link to <code class="docs-inline-code">route('wrla-commerce.shop')</code>.
+        To restyle the built-in flow without changing the package, override its
+        <code class="docs-inline-code">shop.blade.php</code>, <code class="docs-inline-code">order.blade.php</code>,
+        or <code class="docs-inline-code">invoice.blade.php</code> in your application's
+        <code class="docs-inline-code">resources/views/vendor/wrla-commerce</code> directory.
+    </p>
+    <p class="docs-body">
+        A custom storefront can read active products from <code class="docs-inline-code">WebRegulate\WRLACommerce\Models\Product</code>
+        and post to the existing checkout endpoint. Build the signed URL on the server from an active product
+        retrieved from the database. Use a new reference for each new purchase attempt; reuse that reference
+        for retries of the same form submission.
+    </p>
+    <div class="docs-code-block">
+        <pre><code>$checkoutUrl = \Illuminate\Support\Facades\URL::temporarySignedRoute(
+    'wrla-commerce.checkout',
+    now()-&gt;addMinutes(15),
+    [
+        'product' =&gt; $product,
+        'reference' =&gt; \Illuminate\Support\Str::uuid()-&gt;toString(),
+        'price' =&gt; $product-&gt;price_minor,
+    ],
+);</code></pre>
+    </div>
+    <p class="docs-body">
+        Render that URL as the action of a regular <code class="docs-inline-code">POST</code> form with a
+        CSRF token so the browser can follow the hosted checkout redirect. Do not take the price or signing
+        parameters from the browser. The endpoint rechecks the current price and rejects inactive products.
+        Do not cache the signed form URL or share signed customer order and invoice URLs; those URLs give
+        access to the order or PDF until they expire, seven days after order creation.
+    </p>
+    <p class="docs-body">
+        Server-side reporting can query <code class="docs-inline-code">WebRegulate\WRLACommerce\Models\Order</code>
+        and its <code class="docs-inline-code">invoice()</code> relationship. The order stores a snapshot of the
+        product name, amount, currency and seller details. Use the payment status recorded on the order;
+        do not mark orders paid or insert invoices from a success page. The pilot has no public JSON API.
+    </p>
+
+    <h3 class="docs-subheading">Payment adapter boundary</h3>
+    <p class="docs-body">
+        <code class="docs-inline-code">WebRegulate\WRLACommerce\Payments\PaymentGateway</code> defines
+        <code class="docs-inline-code">key()</code>, <code class="docs-inline-code">createCheckout()</code>
+        (returns a <code class="docs-inline-code">CheckoutSession</code> with an ID and hosted URL),
+        and <code class="docs-inline-code">readWebhook()</code> (verifies a provider request and returns a
+        <code class="docs-inline-code">PaymentUpdate</code> or skips irrelevant events).
+        <code class="docs-inline-code">OrderPayments::apply()</code> matches the provider, checkout session,
+        order reference, amount and currency before updating payment state and issuing the invoice in a
+        transaction. Stripe is the only bound adapter and has a dedicated webhook controller. Adding another
+        provider requires its own checkout, callback verification, and routing, not just a config entry.
+    </p>
+    <p class="docs-body">
+        To write a different WRLA add-on, see the Composer add-on hooks in
+        <a href="custom-pages.html" class="docs-link">Custom Pages</a>.
+    </p>
+</div>

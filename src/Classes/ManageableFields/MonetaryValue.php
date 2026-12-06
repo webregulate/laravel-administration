@@ -51,17 +51,13 @@ class MonetaryValue
     }
 
     /**
-     * Upload the image from request and apply the value.
+     * Convert the submitted decimal amount to minor units, rounding away floating-point imprecision.
      */
     public function applySubmittedValue(Request $request, mixed $value): mixed
     {
-        // Multiply by the currency decimal multiplier
         $value = $request->input($this->getAttribute('name')) * $this->options['currencyDecimalMultiplier'];
 
-        // Make sure is integer
-        $value = (int) $value;
-
-        return $value;
+        return (int) round($value);
     }
 
     /**
