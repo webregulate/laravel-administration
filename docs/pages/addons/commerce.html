@@ -7,7 +7,7 @@
 
 <div class="docs-callout docs-callout-warning">
     <div class="docs-callout-body">
-        <strong>Development preview:</strong> the current pilot sells one item per checkout in GBP,
+        <strong>Development preview:</strong> the current pilot supports guest carts and checkout in GBP,
         using Stripe test-mode card payments only. It does not take real payments, manage stock or delivery,
         issue refunds, or produce VAT invoices. PayPal and Square are planned for the first release, not
         available today. The package is not bundled with WRLA or currently available from a public Composer repository.
@@ -83,6 +83,7 @@ php artisan migrate</code></pre>
     </p>
     <div class="docs-code-block">
         <pre><code>WRLA_COMMERCE_TEST_CHECKOUT=true
+WRLA_COMMERCE_CART_ENABLED=true
 WRLA_COMMERCE_SELLER_NAME="Example Shop"
 WRLA_COMMERCE_SELLER_ADDRESS="1 Example Road, Example Town"
 WRLA_COMMERCE_STRIPE_KEY=
@@ -106,8 +107,11 @@ WRLA_COMMERCE_STRIPE_WEBHOOK_SECRET=</code></pre>
         In WRLA, open <strong>Commerce &gt; Products</strong>, create a product, and set it to
         <strong>Active</strong>. Enter the price in pounds, for example <code class="docs-inline-code">13.50</code>.
         Commerce stores it as <code class="docs-inline-code">1350</code> pence. Draft products are not listed.
-        Open <code class="docs-inline-code">/wrla-commerce</code>,
-        choose the product, and complete Stripe Checkout using Stripe's test card details.
+        Open <code class="docs-inline-code">/wrla-commerce</code>, add products to the cart, review the
+        quantities and total, then complete Stripe Checkout using Stripe's test card details. The guest
+        cart uses Laravel's web session. Use a server-side session driver such as database or Redis
+        and a cache store that supports atomic locks. To keep only the single-product Buy Now flow,
+        set <code class="docs-inline-code">WRLA_COMMERCE_CART_ENABLED=false</code>.
     </p>
     <p class="docs-body">
         Open <strong>Commerce &gt; Orders</strong> and use the paid order's <strong>Invoice PDF</strong> action.
@@ -115,7 +119,7 @@ WRLA_COMMERCE_STRIPE_WEBHOOK_SECRET=</code></pre>
     </p>
     <p class="docs-body">
         Use WRLA's standard search field on either screen. Products can be found by name or description;
-        orders can be found by reference, product name, payment provider, or status. Orders are read-only
+        orders can be found by reference, first product name, payment provider, or status. Orders are read-only
         in WRLA; payment events update their status.
     </p>
     <p class="docs-body">
@@ -132,13 +136,57 @@ WRLA_COMMERCE_STRIPE_WEBHOOK_SECRET=</code></pre>
     <p class="docs-body">
         The simplest integration is a link to <code class="docs-inline-code">route('wrla-commerce.shop')</code>.
         To restyle the built-in flow without changing the package, override its
-        <code class="docs-inline-code">shop.blade.php</code>, <code class="docs-inline-code">order.blade.php</code>,
-        or <code class="docs-inline-code">invoice.blade.php</code> in your application's
+        <code class="docs-inline-code">storefront.blade.php</code> layout or the shop, cart, checkout,
+        order, and invoice views in your application's
         <code class="docs-inline-code">resources/views/vendor/wrla-commerce</code> directory.
     </p>
     <p class="docs-body">
-        A custom storefront can read active products from <code class="docs-inline-code">WebRegulate\WRLACommerce\Models\Product</code>
-        and post to the existing checkout endpoint. Build the signed URL on the server from an active product
+        Use these Blade components on your own storefront; they share the same guest cart and checkout.
+        The add-to-cart component accepts an active <code class="docs-inline-code">WebRegulate\WRLACommerce\Models\Product</code>
+        and an optional quantity (default: one). The cart link shows the total quantity.
+        Render these on pages using Laravel's <code class="docs-inline-code">web</code> middleware.
+    </p>
+    <div class="docs-code-block">
+        <pre><code>&lt;x-wrla-commerce::cart-link /&gt;
+&lt;x-wrla-commerce::add-to-cart :product="$product" /&gt;</code></pre>
+    </div>
+    <p class="docs-body">
+        On Livewire 4, these controls update without navigating. Hover over or activate the cart control
+        to see items, quantities, and the subtotal, and remove items without leaving the page.
+        Select <strong>View cart</strong> in the preview to open the full cart. Without JavaScript,
+        the cart control links directly to the full cart. The preview uses Alpine bundled with Livewire.
+        Successful cart changes dispatch
+        <code class="docs-inline-code">wrla-commerce-cart-updated</code>; the cart and its preview listen
+        for it and reload from the session. Custom Livewire components can listen for the same event.
+        The default storefront includes the Livewire assets; on a custom layout, keep Livewire's normal
+        asset loading enabled. On Livewire 3, the controls use regular form submissions.
+    </p>
+    <p class="docs-body">
+        To embed the full cart on Livewire 4, render <code class="docs-inline-code">&lt;livewire:wrla-commerce-cart /&gt;</code>.
+        Include <code class="docs-inline-code">@include('wrla-commerce::styles')</code> in your layout's head if you want the default styling.
+        It links to the built-in order review and shows checkout only when all items are available.
+        Commerce does not change the host's shared Livewire update route. To serialize session writes
+        from overlapping requests, enable Laravel's session blocking on the host with a lock-capable cache store.
+    </p>
+    <p class="docs-body">
+        The default styles are scoped and require no frontend build. Change CSS custom properties such
+        as <code class="docs-inline-code">--wrla-commerce-accent</code> on a parent element, override
+        <code class="docs-inline-code">styles.blade.php</code>, or set
+        <code class="docs-inline-code">WRLA_COMMERCE_STOREFRONT_STYLES=false</code> in your environment
+        to use your own styles. Override individual Blade components under
+        <code class="docs-inline-code">resources/views/vendor/wrla-commerce/components</code>, or the
+        Livewire single-file components under <code class="docs-inline-code">resources/views/vendor/wrla-commerce/livewire</code>.
+    </p>
+    <p class="docs-body">
+        A non-Blade storefront can submit ordinary same-origin forms with the session and CSRF token:
+        post a <code class="docs-inline-code">quantity</code> to the named
+        <code class="docs-inline-code">wrla-commerce.cart.add</code> route with the product ID.
+        Link to <code class="docs-inline-code">wrla-commerce.cart.show</code> for the cart or
+        <code class="docs-inline-code">wrla-commerce.cart.review</code> for checkout review.
+        Commerce calculates prices from the catalogue and asks the customer to review again if they change.
+    </p>
+    <p class="docs-body">
+        For a single-product Buy Now button that bypasses the cart, build a signed URL on the server from an active product
         retrieved from the database. Use a new reference for each new purchase attempt; reuse that reference
         for retries of the same form submission.
     </p>
@@ -162,8 +210,9 @@ WRLA_COMMERCE_STRIPE_WEBHOOK_SECRET=</code></pre>
     </p>
     <p class="docs-body">
         Server-side reporting can query <code class="docs-inline-code">WebRegulate\WRLACommerce\Models\Order</code>
-        and its <code class="docs-inline-code">invoice()</code> relationship. The order stores a snapshot of the
-        product name, amount, currency and seller details. Use the payment status recorded on the order;
+        and its <code class="docs-inline-code">invoice()</code> relationship. Use
+        <code class="docs-inline-code">checkoutLines()</code> to read the purchased products, quantities,
+        and unit prices, including on older single-product orders. Use the payment status recorded on the order;
         do not mark orders paid or insert invoices from a success page. The pilot has no public JSON API.
     </p>
 
