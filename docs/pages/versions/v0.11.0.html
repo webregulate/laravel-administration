@@ -1,0 +1,34 @@
+<p class="docs-lead">
+    WRLA now discovers optional Composer add-ons. Packages can contribute admin screens, manageable
+    models and navigation without asking each application to copy files or edit WRLASettings.
+</p>
+
+<div class="docs-section">
+    <h2 class="docs-heading">What's new</h2>
+    <ul class="list-disc list-inside space-y-2">
+        <li>Tag implementations of <code class="docs-inline-code">WRLAAddon</code> in a package provider
+            to register models, protected routes and sidebar links. See
+            <a class="docs-link" href="addons/overview.html">Using &amp; Building Add-ons</a> for a report example.</li>
+        <li><a class="docs-link" href="addons/commerce.html">WRLA Commerce</a> demonstrates the hooks
+            with products, orders and fulfilment. It is a separate, independently versioned package.
+            This release does not install Commerce or enable payments.</li>
+        <li><code class="docs-inline-code">MonetaryValue</code> rounds to the nearest minor unit rather
+            than truncating a floating-point result. For example, &pound;1.15 saves as 115 pence.
+            Existing stored amounts are not rewritten.</li>
+    </ul>
+</div>
+
+<div class="docs-section">
+    <h2 class="docs-heading">Upgrade from 0.10.7</h2>
+    <p class="docs-body">
+        This release adds no required migrations or settings changes. Existing application models and
+        navigation still work without add-ons. Composer constraints starting at <code class="docs-inline-code">^0.10</code>
+        exclude the new minor version. Check other package constraints before updating locally:
+    </p>
+    <div class="docs-code-block"><pre><code>composer why-not webregulate/laravel-administration 0.11.0
+composer require webregulate/laravel-administration "^0.11.0"</code></pre></div>
+    <p class="docs-body">
+        Review the lockfile, check your admin navigation and rebuild any route cache during deployment.
+        If another package requires 0.10.x, obtain a compatible revision before upgrading.
+    </p>
+</div>

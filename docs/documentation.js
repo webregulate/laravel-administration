@@ -70,6 +70,7 @@ class DocumentationApp {
             {
                 title: 'Add-ons',
                 items: [
+                    { title: 'Using & Building Add-ons', url: 'addons/overview.html' },
                     { title: 'WRLA Commerce', url: 'addons/commerce.html' }
                 ]
             },
@@ -165,6 +166,7 @@ class DocumentationApp {
     // docs/pages/versions/vX.Y.Z.html page is added (see releasing.html step 2).
     getVersionManifest() {
         return [
+            { version: '0.11.0', date: '2026-12-15' },
             { version: '0.8.0', date: '2026-08-19' },
             { version: '0.8.1', date: '2026-09-01' },
             { version: '0.8.3', date: '2026-09-02' },

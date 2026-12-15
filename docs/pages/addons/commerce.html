@@ -14,17 +14,44 @@
 </div>
 
 <div class="docs-section">
+    <h2 class="docs-heading">Choose how much of the shop to use</h2>
+    <ul class="list-disc list-inside space-y-2">
+        <li><strong>Ready-made shop:</strong> create products in WRLA and link to
+            <code class="docs-inline-code">/wrla-commerce</code>. The catalogue, cart, order review,
+            payment hand-off, receipt and invoice work together without a separate frontend build.</li>
+        <li><strong>Existing website:</strong> keep your own landing pages, photography and product search.
+            Drop the cart control into your header and the purchase button into a product page. Both
+            use the same session as the built-in checkout.</li>
+        <li><strong>Single purchase:</strong> offer Buy Now for a standard product. The customer reviews one
+            unit and enters contact details without changing an existing cart.</li>
+        <li><strong>Made to order:</strong> keep your own configurator, whether it collects engraving text
+            or places components on a 3D model. Commerce stores the agreed design, reserves the parts and
+            shows production instructions alongside the paid order. It does not supply a 3D editor.</li>
+    </ul>
+    <p class="docs-body">
+        Commerce uses all three <a class="docs-link" href="addons/overview.html">WRLA add-on hooks</a>.
+        Products and Orders are manageable models; Overview, order details, fulfilment and invoice actions
+        use admin routes; the Commerce sidebar groups them together. The guest shop is separate from the
+        admin prefix. Customers do not need an admin account.
+    </p>
+</div>
+
+<div class="docs-section">
     <h2 class="docs-heading">Install the add-on</h2>
     <p class="docs-body">
         Start with a configured WRLA installation and an administrator account. Commerce requires PHP 8.3 or
         later with <code class="docs-inline-code">intl</code>, plus Laravel 12 or 13 (use the PHP version
         required by your Laravel version). Composer installs the Stripe PHP SDK and Dompdf.
-        Commerce requires WRLA <code class="docs-inline-code">^0.10.8</code>. Until a compatible WRLA
-        release is tagged, use the <code class="docs-inline-code">development</code> checkout that
-        contains <code class="docs-inline-code">WRLAAddon</code>; WRLA 0.10.7 does not have these hooks.
+        WRLA 0.11.0 is the first stable tag with add-on support. Commerce is versioned separately.
+        Check the Commerce manifest before installing: the original development preview requires
+        <code class="docs-inline-code">^0.10.8</code>, which excludes WRLA 0.11.0. For a tagged WRLA
+        installation, use a Commerce revision that explicitly supports 0.11.0. WRLA 0.10.7 lacks the hooks.
     </p>
     <p class="docs-body">
-        For local development, obtain the Commerce source separately and add Composer
+        <strong>Local preview only:</strong> the example below uses the original preview's development
+        aliases, not released version numbers. Both local checkouts must contain the matching add-on code.
+        Do not use these aliases to override a production dependency conflict.
+        Obtain the Commerce source separately and add Composer
         <code class="docs-inline-code">path</code> repositories to the <strong>host application</strong>.
         This example assumes the application is next to a <code class="docs-inline-code">webregulate-packages</code>
         folder. To keep deployment files portable, copy your Composer manifest and lock to
@@ -105,6 +132,21 @@ WRLA_COMMERCE_SELLER_ADDRESS="1 Example Road, Example Town"</code></pre>
         Delivery requires an address. The example charges 350 pence per order; the default is zero.
         Collection is free. Both options default to disabled, which leaves only contact details.
         Use a separate sandbox database, not your live stock or customer data.
+    </p>
+    <h3 class="docs-subheading">Check the whole journey</h3>
+    <p class="docs-body">
+        Try two items at &pound;12 each with the example delivery fee. Review should show &pound;27.50
+        for delivery and &pound;24 for collection. Starting payment reserves two units if stock is tracked.
+        Cancel the demo order to see the units return. Repeat and simulate payment instead: the reservation
+        becomes a sale, the signed receipt offers a PDF, and the order appears under awaiting fulfilment.
+        Mark it fulfilled after handover. Payment and fulfilment are separate: dispatching does not charge
+        a customer, and a payment does not mark the goods as dispatched.
+    </p>
+    <p class="docs-body">
+        The guest cart holds up to 20 distinct lines, with 1&ndash;99 units per line. If the catalogue
+        price changes, review again. Remove unavailable items or designs before continuing. If you leave
+        a pending checkout, return to checkout with the same cart to resume the existing payment link
+        or check its status. Do not place another order to resolve an uncertain payment.
     </p>
     <h3 class="docs-subheading">Hosted checkout and webhooks</h3>
     <p class="docs-body">
@@ -202,6 +244,29 @@ WRLA_COMMERCE_SELLER_ADDRESS="1 Example Road, Example Town"</code></pre>
         then choose <strong>hat</strong> on the base product. Its <code class="docs-inline-code">url()</code>
         returns the host designer URL; the default catalogue replaces Buy Now with Customise.
     </p>
+    <h3 class="docs-subheading">Example: a cap with an applied patch</h3>
+    <p class="docs-body">
+        Suppose a blue cap costs &pound;15 and one applied patch costs &pound;2.50. The designer submits
+        a patch ID and a placement, not the &pound;17.50 price. For example, on the host's Blade page,
+        render the following control with the current design when the customer finishes editing:
+    </p>
+    <div class="docs-code-block"><pre><code>@php
+    $selection = [
+        'patch_id' =&gt; $patch-&gt;id,
+        'position' =&gt; ['x' =&gt; 0.25, 'y' =&gt; 0.4, 'z' =&gt; 0.1],
+        'rotation' =&gt; 30,
+    ];
+@endphp
+
+&lt;x-wrla-commerce::add-to-cart :product="$cap" :selection="$selection"&gt;
+    Add my design
+&lt;/x-wrla-commerce::add-to-cart&gt;</code></pre></div>
+    <p class="docs-body">
+        Define what the coordinates mean in your application. For instance, store a model revision,
+        local coordinates and degrees of rotation. A new model or a change from degrees to radians
+        should not alter an old order. When the designer changes after the button has mounted, submit the
+        latest selection from the designer action or render a fresh control rather than relying on an old selection.
+    </p>
     <p class="docs-body">
         In <code class="docs-inline-code">quote(Product $product, array $selection)</code>, validate all IDs,
         allowed components, dimensions, coordinates, angles and quantities. Resolve prices from your own catalogue.
@@ -223,6 +288,12 @@ WRLA_COMMERCE_SELLER_ADDRESS="1 Example Road, Example Town"</code></pre>
     components: [$patch-&gt;id =&gt; 1],
 );</code></pre>
     </div>
+    <p class="docs-body">
+        Two matching caps and one with a different placement make two lines, three caps and three patches.
+        Their subtotal is &pound;52.50. If only two patches remain, checkout cannot reserve the whole order.
+        For two identical patches on each cap, include both in the price and placement snapshot and
+        set the component count to two per cap, not two per order.
+    </p>
     <p class="docs-body">
         Pass <code class="docs-inline-code">:selection="$selection"</code> to the add-to-cart Blade component,
         submit a nested <code class="docs-inline-code">selection</code> array on the add route, or call
@@ -339,7 +410,7 @@ WRLA_COMMERCE_SELLER_ADDRESS="1 Example Road, Example Town"</code></pre>
         are restricted to Stripe, PayPal and Square.
     </p>
     <p class="docs-body">
-        To write a different WRLA add-on, see the Composer add-on hooks in
-        <a href="custom-pages.html" class="docs-link">Custom Pages</a>.
+        To write a different WRLA add-on, follow
+        <a href="addons/overview.html" class="docs-link">Using &amp; Building Add-ons</a>.
     </p>
 </div>

@@ -1,0 +1,178 @@
+<h1 class="docs-title">Using &amp; Building Add-ons</h1>
+<p class="docs-lead">
+    An add-on is a separate Composer package that plugs into WRLA. Install one to give administrators
+    a new tool without copying its screens into your application. Remove the package and WRLA stops
+    discovering its models, routes and menu entries. Installing WRLA alone does not install any add-ons.
+</p>
+
+<div class="docs-section">
+    <h2 class="docs-heading">Start with an existing add-on</h2>
+    <p class="docs-body">
+        Use <a class="docs-link" href="addons/commerce.html">WRLA Commerce</a> for a worked example:
+        start with a ready-made shop, embed just the cart in a branded site, or let a product designer
+        supply pricing and production instructions. The shop, payment providers and invoices belong to
+        Commerce, not WRLA core.
+    </p>
+    <ol class="list-decimal list-inside space-y-2">
+        <li>Check the add-on's WRLA, PHP and Laravel requirements. Add-on support starts in WRLA 0.11.0.
+            A constraint such as <code class="docs-inline-code">^0.10</code> does not include 0.11.0.</li>
+        <li>For a private package, configure the vendor's Composer repository and access credentials
+            in the consuming project and deployment environment. Keep credentials out of source control.</li>
+        <li>Require the package using its own version, then follow its setup instructions. WRLA does not
+            run a universal add-on installer. The package may provide migrations, settings or publishable views.</li>
+        <li>Refresh cached configuration and routes during deployment. Sign in with the intended admin role,
+            check the sidebar and open a screen. Check a restricted role as well.</li>
+    </ol>
+    <div class="docs-code-block"><pre><code>composer show webregulate/laravel-administration
+php artisan route:list --name=wrla. -v</code></pre></div>
+    <p class="docs-body">
+        An add-on does not need an entry in <code class="docs-inline-code">WRLASettings</code>.
+        Laravel discovers its service provider, which tells WRLA what it contributes. If package discovery
+        is disabled, register the provider in the host's <code class="docs-inline-code">bootstrap/providers.php</code> instead.
+        Use one registration method, not both.
+    </p>
+</div>
+
+<div class="docs-section">
+    <h2 class="docs-heading">Choose the smallest integration</h2>
+    <ul class="list-disc list-inside space-y-2">
+        <li><strong>One site only:</strong> keep the feature in the site's
+            <a class="docs-link" href="custom-pages.html">custom pages</a> or application models.</li>
+        <li><strong>Reusable records:</strong> return package-owned manageable models. WRLA supplies its
+            usual browse, search, edit and action conventions. No custom route is needed for standard CRUD.</li>
+        <li><strong>Report or workflow:</strong> register an admin route and a navigation item. There is
+            no need to create a database table or a dummy model just to display a report.</li>
+        <li><strong>Complete module:</strong> group records and pages in a single sidebar section.
+            Register any public storefront, API or webhook separately in the package provider.</li>
+    </ul>
+</div>
+
+<div class="docs-section">
+    <h2 class="docs-heading">Build a report add-on</h2>
+    <p class="docs-body">
+        This example adds a Reports link without a manageable model. In a package with the following
+        Composer metadata, create <code class="docs-inline-code">src/ReportsServiceProvider.php</code>
+        and <code class="docs-inline-code">src/ReportsAddon.php</code>. The name and namespace are examples.
+    </p>
+    <div class="docs-code-block"><pre><code>{
+    "name": "acme/wrla-reports",
+    "require": { "webregulate/laravel-administration": "^0.11.0" },
+    "autoload": { "psr-4": { "Acme\\Reports\\": "src/" } },
+    "extra": {
+        "laravel": { "providers": ["Acme\\Reports\\ReportsServiceProvider"] }
+    }
+}</code></pre></div>
+    <h3 class="docs-subheading">1. Register the package</h3>
+    <div class="docs-code-block"><pre><code>&lt;?php
+
+namespace Acme\Reports;
+
+use Illuminate\Support\ServiceProvider;
+use WebRegulate\LaravelAdministration\Contracts\WRLAAddon;
+
+final class ReportsServiceProvider extends ServiceProvider
+{
+    public function register(): void
+    {
+        $this-&gt;app-&gt;tag(ReportsAddon::class, WRLAAddon::class);
+    }
+}</code></pre></div>
+    <p class="docs-body">
+        This is a Laravel container tag, not a Git version tag. Tag the class in
+        <code class="docs-inline-code">register()</code>, before providers boot. Multiple packages can
+        use the same tag. WRLA resolves them when it needs each contribution, so do not depend on
+        mutable state carrying over from one hook to another.
+    </p>
+    <h3 class="docs-subheading">2. Implement the three hooks</h3>
+    <div class="docs-code-block"><pre><code>&lt;?php
+
+namespace Acme\Reports;
+
+use Illuminate\Support\Facades\Gate;
+use Illuminate\Support\Facades\Route;
+use WebRegulate\LaravelAdministration\Classes\NavigationItems\NavigationItem;
+use WebRegulate\LaravelAdministration\Contracts\WRLAAddon;
+
+final class ReportsAddon implements WRLAAddon
+{
+    public function manageableModels(): array
+    {
+        return [];
+    }
+
+    public function registerAdminRoutes(): void
+    {
+        Route::get('acme-reports', fn () =&gt; response('Reports are ready.'))
+            -&gt;middleware('can:view-acme-reports')
+            -&gt;name('acme-reports.index');
+    }
+
+    public function navigationItems(): array
+    {
+        return [
+            NavigationItem::make(
+                route: 'wrla.acme-reports.index',
+                name: 'Reports',
+                icon: 'fa fa-chart-bar',
+            )-&gt;showOnCondition(fn () =&gt; Gate::allows('view-acme-reports')),
+        ];
+    }
+}</code></pre></div>
+    <p class="docs-body">
+        Define the <code class="docs-inline-code">view-acme-reports</code> ability using the host's
+        <a class="docs-link" href="authorization.html">authorization rules</a> before opening the report.
+        Without a grant, the link stays hidden and the route denies access. Hiding a link alone never
+        protects the URL. Replace the plain response with a controller and a themed view when ready.
+    </p>
+    <p class="docs-body">
+        WRLA supplies <code class="docs-inline-code">web</code> and <code class="docs-inline-code">wrla_is_admin</code>,
+        the configured admin URL prefix (default <code class="docs-inline-code">wr-admin</code>) and the
+        <code class="docs-inline-code">wrla.</code> route name prefix. The example therefore serves
+        <code class="docs-inline-code">/wr-admin/acme-reports</code>. Use the full route name in links, but
+        do not repeat the prefix in the route definition. Register routes unconditionally; the current
+        user's permissions belong in middleware or the controller, not in the route cache.
+    </p>
+    <h3 class="docs-subheading">3. Add records when needed</h3>
+    <p class="docs-body">
+        Follow the <a class="docs-link" href="manageable-models/manageable-models.html">manageable model guide</a>.
+        Put the resulting class under the package's autoloaded namespace and point it at the package's
+        Eloquent model. For example, return <code class="docs-inline-code">[SavedReport::class]</code> from
+        <code class="docs-inline-code">manageableModels()</code>. Return the WRLA class, not the Eloquent class
+        or an instance. WRLA rejects classes that do not extend <code class="docs-inline-code">ManageableModel</code>.
+    </p>
+    <p class="docs-body">
+        Application models under <code class="docs-inline-code">app/WRLA</code> are discovered first.
+        WRLA registers each distinct class once, even when that directory is absent. Give each model a
+        unique alias such as <code class="docs-inline-code">acme-saved-reports</code> in
+        <a class="docs-link" href="manageable-models/manageable-models-main-setup.html">mainSetup()</a>.
+        If you group it manually, set <code class="docs-inline-code">static::setStaticOption('hideFromNavigation', true);</code>
+        there to avoid a duplicate entry in the default model list.
+    </p>
+    <div class="docs-code-block"><pre><code>return [
+    NavigationItem::make(name: 'Reports', icon: 'fa fa-chart-bar', children: [
+        NavigationItem::make(route: 'wrla.acme-reports.index', name: 'Overview')
+            -&gt;showOnCondition(fn () =&gt; Gate::allows('view-acme-reports')),
+        SavedReport::getNavigationItem(),
+    ]),
+];</code></pre></div>
+    <p class="docs-body">
+        WRLA appends these items after the host's navigation. Apply
+        <a class="docs-link" href="permissions.html">model permissions</a> separately from report access.
+        Leave unused array hooks empty and use an empty route method when you need no additional pages.
+    </p>
+</div>
+
+<div class="docs-section">
+    <h2 class="docs-heading">Deployment and troubleshooting</h2>
+    <ul class="list-disc list-inside space-y-2">
+        <li><strong>No routes:</strong> confirm the package is installed, the provider is discovered and
+            the class was tagged in register(). Rebuild the route cache after installing, updating or removing
+            a package. Cached routes bypass the add-on registration hook.</li>
+        <li><strong>Route works but the link is missing:</strong> check the current role, the navigation
+            condition and the full route name. A duplicated link usually means the same model is also
+            in the automatic model list.</li>
+        <li><strong>Removing an add-on:</strong> first remove host references, scheduled work and public links.
+            Back up the data and follow the vendor's retention instructions. Composer removal does not undo
+            migrations or remove published overrides. Rebuild caches and check the remaining admin screens.</li>
+    </ul>
+</div>
