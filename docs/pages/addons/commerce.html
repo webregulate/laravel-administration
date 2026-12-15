@@ -1,16 +1,15 @@
 <h1 class="docs-title">WRLA Commerce</h1>
 <p class="docs-lead">
     WRLA Commerce (<code class="docs-inline-code">webregulate/wrla-commerce</code>) is a separate Composer
-    add-on for managing products and orders in WRLA. It includes a small test storefront, hosted Stripe
-    Checkout, payment status tracking, and downloadable test invoice PDFs.
+    add-on for managing products, inventory and orders in WRLA. It includes a guest storefront,
+    custom product pricing, delivery and collection, hosted payment adapters and PDF invoices.
 </p>
 
 <div class="docs-callout docs-callout-warning">
     <div class="docs-callout-body">
-        <strong>Development preview:</strong> the current pilot supports guest carts and checkout in GBP,
-        using Stripe test-mode card payments only. It does not take real payments, manage stock or delivery,
-        issue refunds, or produce VAT invoices. PayPal and Square are planned for the first release, not
-        available today. The package is not bundled with WRLA or currently available from a public Composer repository.
+        <strong>Development preview:</strong> checkout is in GBP. Start with a local demo, then verify your
+        provider in its sandbox before accepting payments. The local demo does not contact a payment service.
+        Commerce does not issue refunds or VAT invoices. It is not bundled with WRLA or available from a public Composer repository.
     </div>
 </div>
 
@@ -64,11 +63,13 @@
     <div class="docs-code-block">
         <pre><code>$env:COMPOSER = 'composer.local.json'
 composer update webregulate/laravel-administration webregulate/wrla-commerce
-php artisan migrate</code></pre>
+php artisan wrla-commerce:install</code></pre>
     </div>
     <p class="docs-body">
-        Run migrations against the intended development database. Laravel discovers the provider automatically,
-        so there is no Commerce install command or need to edit <code class="docs-inline-code">WRLASettings</code>.
+        Check the database target first. The installer runs only the Commerce migrations and reports missing
+        settings. Run it again on upgrades. Pass <code class="docs-inline-code">--check</code> to check settings
+        without migrating. Missing configuration returns a non-zero status even if migrations succeeded.
+        Laravel discovers the provider automatically; no edits to <code class="docs-inline-code">WRLASettings</code> are required.
         If the admin invoice route is missing after installing, clear the route cache and rebuild it if your
         environment uses cached routes. A plain Composer install using the deployment lock replaces the local
         packages with the versions in that lock.
@@ -76,21 +77,43 @@ php artisan migrate</code></pre>
 </div>
 
 <div class="docs-section">
-    <h2 class="docs-heading">Set up and try a test purchase</h2>
+    <h2 class="docs-heading">Try a local purchase without credentials</h2>
     <p class="docs-body">
         Add the following to the host application's local environment. Fill in the seller details that
         should appear on the test invoice, and keep the credentials out of source control.
     </p>
     <div class="docs-code-block">
         <pre><code>WRLA_COMMERCE_TEST_CHECKOUT=true
+WRLA_COMMERCE_LIVE=false
+WRLA_COMMERCE_PROVIDER=demo
 WRLA_COMMERCE_CART_ENABLED=true
+WRLA_COMMERCE_DELIVERY_ENABLED=true
+WRLA_COMMERCE_DELIVERY_MINOR=350
+WRLA_COMMERCE_COLLECTION_ENABLED=true
 WRLA_COMMERCE_SELLER_NAME="Example Shop"
-WRLA_COMMERCE_SELLER_ADDRESS="1 Example Road, Example Town"
-WRLA_COMMERCE_STRIPE_KEY=
-WRLA_COMMERCE_STRIPE_WEBHOOK_SECRET=</code></pre>
+WRLA_COMMERCE_SELLER_ADDRESS="1 Example Road, Example Town"</code></pre>
     </div>
     <p class="docs-body">
-        Set a Stripe test secret key (<code class="docs-inline-code">sk_test_</code> or a checkout-capable
+        Use <strong>Commerce &gt; Overview</strong> to check settings and see paid totals, pending payments
+        and unfulfilled orders for the current mode. This checks configuration, not provider connectivity.
+        Demo mode works only in local and testing environments. Create an active product, then open
+        <code class="docs-inline-code">/wrla-commerce</code>. Add it to the cart, review the total, enter
+        example contact details and continue. Choose <strong>Simulate payment</strong> to download the test PDF,
+        or cancel to try again. Demo orders and changes to tracked stock persist in your local database.
+    </p>
+    <p class="docs-body">
+        Delivery requires an address. The example charges 350 pence per order; the default is zero.
+        Collection is free. Both options default to disabled, which leaves only contact details.
+        Use a separate sandbox database, not your live stock or customer data.
+    </p>
+    <h3 class="docs-subheading">Hosted checkout and webhooks</h3>
+    <p class="docs-body">
+        Choose one <code class="docs-inline-code">WRLA_COMMERCE_PROVIDER</code> per shop. Keep test checkout enabled
+        and live mode disabled for sandbox credentials. Use HTTPS and register the exact public webhook URL.
+        Do not put secrets in Blade, JavaScript, source control or support messages.
+    </p>
+    <p class="docs-body">
+        <strong>stripe:</strong> Set <code class="docs-inline-code">WRLA_COMMERCE_STRIPE_KEY</code> to a Stripe test secret key (<code class="docs-inline-code">sk_test_</code> or a checkout-capable
         <code class="docs-inline-code">rk_test_</code> key). For a local site, sign in to the Stripe CLI,
         replace the example host below, and keep the listener running while you test:
     </p>
@@ -98,17 +121,42 @@ WRLA_COMMERCE_STRIPE_WEBHOOK_SECRET=</code></pre>
         <pre><code>stripe listen --events checkout.session.completed,checkout.session.expired --forward-to https://your-app.test/wrla-commerce/webhooks/stripe</code></pre>
     </div>
     <p class="docs-body">
-        Use the <code class="docs-inline-code">whsec_</code> signing secret printed by that listener. For a
+        Set <code class="docs-inline-code">WRLA_COMMERCE_STRIPE_WEBHOOK_SECRET</code> to the <code class="docs-inline-code">whsec_</code> signing secret printed by that listener. For a
         reachable test site, register <code class="docs-inline-code">POST /wrla-commerce/webhooks/stripe</code>
         for the same two events in Stripe's test dashboard and use that endpoint's signing secret instead.
         Refresh cached Laravel configuration if your app uses it.
+    </p>
+    <p class="docs-body">
+        <strong>paypal:</strong> Set <code class="docs-inline-code">WRLA_COMMERCE_PAYPAL_CLIENT_ID</code>,
+        <code class="docs-inline-code">WRLA_COMMERCE_PAYPAL_CLIENT_SECRET</code> and
+        <code class="docs-inline-code">WRLA_COMMERCE_PAYPAL_WEBHOOK_ID</code>. Subscribe
+        <code class="docs-inline-code">/wrla-commerce/webhooks/paypal</code> to
+        <code class="docs-inline-code">CHECKOUT.ORDER.APPROVED</code> and <code class="docs-inline-code">PAYMENT.CAPTURE.COMPLETED</code>.
+        The signed approval return and verified approval event can both trigger the same idempotent capture.
+        A redirect or approval alone is not a completed payment.
+    </p>
+    <p class="docs-body">
+        <strong>square:</strong> Set <code class="docs-inline-code">WRLA_COMMERCE_SQUARE_ACCESS_TOKEN</code>,
+        <code class="docs-inline-code">WRLA_COMMERCE_SQUARE_LOCATION_ID</code> and
+        <code class="docs-inline-code">WRLA_COMMERCE_SQUARE_SIGNATURE_KEY</code>. Subscribe
+        <code class="docs-inline-code">/wrla-commerce/webhooks/square</code> to
+        <code class="docs-inline-code">payment.created</code> and <code class="docs-inline-code">payment.updated</code>.
+        Set <code class="docs-inline-code">WRLA_COMMERCE_SQUARE_NOTIFICATION_URL</code> to the exact registered
+        URL if a proxy or forwarding service changes the URL seen by Laravel. Only completed payments count.
+    </p>
+    <p class="docs-body">
+        <strong>Live mode can charge real money.</strong> Verify the complete sandbox flow, including cancellation,
+        retry, order totals, webhook delivery and invoice details. Use separate production credentials, webhooks
+        and data, set <code class="docs-inline-code">WRLA_COMMERCE_TEST_CHECKOUT=false</code> and
+        <code class="docs-inline-code">WRLA_COMMERCE_LIVE=true</code>. With both flags the same the storefront is disabled.
+        Keep the original environment available for outstanding payment notifications.
     </p>
     <p class="docs-body">
         In WRLA, open <strong>Commerce &gt; Products</strong>, create a product, and set it to
         <strong>Active</strong>. Enter the price in pounds, for example <code class="docs-inline-code">13.50</code>.
         Commerce stores it as <code class="docs-inline-code">1350</code> pence. Draft products are not listed.
         Open <code class="docs-inline-code">/wrla-commerce</code>, add products to the cart, review the
-        quantities and total, then complete Stripe Checkout using Stripe's test card details. The guest
+        quantities and total, then complete the selected provider's sandbox checkout. The guest
         cart uses Laravel's web session. Use a server-side session driver such as database or Redis
         and a cache store that supports atomic locks. To keep only the single-product Buy Now flow,
         set <code class="docs-inline-code">WRLA_COMMERCE_CART_ENABLED=false</code>.
@@ -118,16 +166,73 @@ WRLA_COMMERCE_STRIPE_WEBHOOK_SECRET=</code></pre>
         The customer can also download the invoice from the signed order page once payment is confirmed.
     </p>
     <p class="docs-body">
-        Use WRLA's standard search field on either screen. Products can be found by name or description;
-        orders can be found by reference, first product name, payment provider, or status. Orders are read-only
-        in WRLA; payment events update their status.
+        Use WRLA's standard search field on either screen. Products can be found by name, variant or description;
+        orders can be found by reference, first product name, payment provider, or status.
+        <strong>Details</strong> shows the customer, delivery details and saved design. The separate
+        <code class="docs-inline-code">fulfil</code> permission defaults to the host's edit permission.
+        <strong>Mark fulfilled</strong> records dispatch or collection on paid orders without modifying payment status.
     </p>
     <p class="docs-body">
         The browser return is not proof of payment: the order can show Pending until Commerce receives the
         signed webhook. Check test webhook delivery and signing configuration if it stays Pending. An expired
         session is marked Expired and does not issue an invoice. Retried webhooks do not create duplicate invoices.
-        The storefront is disabled by default; switching it off stops new test checkouts but does not prevent
-        Stripe from settling existing test orders through the webhook.
+        A browser cancellation alone cannot release stock while a hosted link could still be paid.
+        Stripe expiry and demo cancellation release reservations. For other abandoned or interrupted sessions,
+        use the provider dashboard to confirm no payment is complete or in progress and disable any payable link.
+        Only then use <strong>Details &gt; Close an abandoned checkout</strong> and enter the order reference.
+        This requires the <code class="docs-inline-code">reconcile</code> permission (defaults to edit), marks the
+        order expired and releases the reservation once. It does not contact the provider. If status is unclear,
+        leave the reservation in place. There is no automatic timeout.
+    </p>
+</div>
+
+<div class="docs-section">
+    <h2 class="docs-heading">Variants, stock and made-to-order products</h2>
+    <p class="docs-body">
+        Create one product per sellable variant, for example Cap with variant Blue. Each has its own price and
+        available stock. Blank stock means untracked; zero means sold out. Set patches or other add-ons to
+        <strong>Component only</strong> to keep them out of the shop and prevent standalone purchases.
+        A component must be active to be reserved. Stock is reserved when checkout starts, not when added to the cart.
+    </p>
+    <p class="docs-body">
+        The host owns design rules, coordinates, previews and pricing. Publish the settings with
+        <code class="docs-inline-code">php artisan vendor:publish --tag=wrla-commerce-config</code>.
+        Register an implementation of <code class="docs-inline-code">WebRegulate\WRLACommerce\Support\ProductCustomizer</code>
+        under <code class="docs-inline-code">'customizers' =&gt; ['hat' =&gt; App\Commerce\HatDesigner::class]</code>,
+        then choose <strong>hat</strong> on the base product. Its <code class="docs-inline-code">url()</code>
+        returns the host designer URL; the default catalogue replaces Buy Now with Customise.
+    </p>
+    <p class="docs-body">
+        In <code class="docs-inline-code">quote(Product $product, array $selection)</code>, validate all IDs,
+        allowed components, dimensions, coordinates, angles and quantities. Resolve prices from your own catalogue.
+        Throw an Illuminate validation exception for invalid or stale designs. Return the full unit price in pence,
+        a customer-facing name and a JSON-compatible, versioned snapshot (up to 64 KiB).
+        Example after validation, with one patch per cap:
+    </p>
+    <div class="docs-code-block">
+        <pre><code>return new \WebRegulate\WRLACommerce\Support\ConfiguredItem(
+    name: $product-&gt;displayName().' + '.$patch-&gt;name,
+    unitAmountMinor: $product-&gt;price_minor + $patch-&gt;price_minor,
+    snapshot: [
+        'version' =&gt; 1, 'base' =&gt; $product-&gt;displayName(),
+        'patches' =&gt; [[
+            'id' =&gt; $patch-&gt;id, 'name' =&gt; $patch-&gt;name, 'price' =&gt; $patch-&gt;price_minor,
+            'position' =&gt; $position, 'rotation' =&gt; $rotation, 'asset_version' =&gt; $assetVersion,
+        ]],
+    ],
+    components: [$patch-&gt;id =&gt; 1],
+);</code></pre>
+    </div>
+    <p class="docs-body">
+        Pass <code class="docs-inline-code">:selection="$selection"</code> to the add-to-cart Blade component,
+        submit a nested <code class="docs-inline-code">selection</code> array on the add route, or call
+        <code class="docs-inline-code">$cart-&gt;add($product, $quantity, $selection)</code> and dispatch the cart event from your Livewire action.
+        Send only the user's choices, never a trusted price. Keep selections deterministic: identical inputs merge,
+        different designs get distinct numeric line IDs. Use <code class="docs-inline-code">line_id</code>, not
+        the base product ID, for cart updates and removals. The adapter runs again at review and checkout.
+        The saved <code class="docs-inline-code">customization</code> on each order line does not require a current catalogue.
+        Override <code class="docs-inline-code">resources/views/vendor/wrla-commerce/admin/design.blade.php</code>
+        to render a production preview from <code class="docs-inline-code">$line</code> instead of escaped JSON.
     </p>
 </div>
 
@@ -169,7 +274,9 @@ WRLA_COMMERCE_STRIPE_WEBHOOK_SECRET=</code></pre>
         from overlapping requests, enable Laravel's session blocking on the host with a lock-capable cache store.
     </p>
     <p class="docs-body">
-        The default styles are scoped and require no frontend build. Change CSS custom properties such
+        The default styles are scoped and require no frontend build. Publish all views with
+        <code class="docs-inline-code">php artisan vendor:publish --tag=wrla-commerce-views</code> or copy only the views you need.
+        Change CSS custom properties such
         as <code class="docs-inline-code">--wrla-commerce-accent</code> on a parent element, override
         <code class="docs-inline-code">styles.blade.php</code>, or set
         <code class="docs-inline-code">WRLA_COMMERCE_STOREFRONT_STYLES=false</code> in your environment
@@ -203,10 +310,12 @@ WRLA_COMMERCE_STRIPE_WEBHOOK_SECRET=</code></pre>
     </div>
     <p class="docs-body">
         Render that URL as the action of a regular <code class="docs-inline-code">POST</code> form with a
-        CSRF token so the browser can follow the hosted checkout redirect. Do not take the price or signing
+        CSRF token to open the single-product review. A signed GET also displays the review; only a POST
+        with the reviewed quote and contact details starts payment. Do not take the price or signing
         parameters from the browser. The endpoint rechecks the current price and rejects inactive products.
         Do not cache the signed form URL or share signed customer order and invoice URLs; those URLs give
-        access to the order or PDF until they expire, seven days after order creation.
+        access until they expire. Original order links last seven days. Reopening the receipt generates
+        a fresh 30-minute invoice link.
     </p>
     <p class="docs-body">
         Server-side reporting can query <code class="docs-inline-code">WebRegulate\WRLACommerce\Models\Order</code>
@@ -219,14 +328,15 @@ WRLA_COMMERCE_STRIPE_WEBHOOK_SECRET=</code></pre>
     <h3 class="docs-subheading">Payment adapter boundary</h3>
     <p class="docs-body">
         <code class="docs-inline-code">WebRegulate\WRLACommerce\Payments\PaymentGateway</code> defines
-        <code class="docs-inline-code">key()</code>, <code class="docs-inline-code">createCheckout()</code>
+        <code class="docs-inline-code">key()</code>, <code class="docs-inline-code">ready()</code>, <code class="docs-inline-code">createCheckout()</code>
         (returns a <code class="docs-inline-code">CheckoutSession</code> with an ID and hosted URL),
         and <code class="docs-inline-code">readWebhook()</code> (verifies a provider request and returns a
         <code class="docs-inline-code">PaymentUpdate</code> or skips irrelevant events).
         <code class="docs-inline-code">OrderPayments::apply()</code> matches the provider, checkout session,
         order reference, amount and currency before updating payment state and issuing the invoice in a
-        transaction. Stripe is the only bound adapter and has a dedicated webhook controller. Adding another
-        provider requires its own checkout, callback verification, and routing, not just a config entry.
+        transaction. Register an additional implementation in the <code class="docs-inline-code">gateways</code>
+        map with its unique key. Supply its callback route and verification code; the built-in webhook routes
+        are restricted to Stripe, PayPal and Square.
     </p>
     <p class="docs-body">
         To write a different WRLA add-on, see the Composer add-on hooks in
